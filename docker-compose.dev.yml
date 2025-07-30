@@ -1,0 +1,91 @@
+version: '3.9'
+
+# 混合部署配置 - 仅中间件服务
+# 适用于本地开发，应用服务直接运行
+
+services:
+  # MinIO对象存储
+  minio:
+    image: minio/minio:RELEASE.2024-05-28T17-19-04Z
+    container_name: invoice-minio-dev
+    command: server /data --console-address ":9001"
+    ports:
+      - "9002:9000"   # API端口
+      - "9003:9001"   # 控制台端口
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: admin123456
+    volumes:
+      - ./data/minio:/data
+    networks:
+      - invoice-network
+    restart: unless-stopped
+
+  # Redis（用于任务队列）
+  redis:
+    image: redis:6-alpine
+    container_name: invoice-redis-dev
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./data/redis:/data
+    command: redis-server --appendonly yes
+    networks:
+      - invoice-network
+    restart: unless-stopped
+
+  # PostgreSQL（可选，用于替代SQLite）
+  postgres:
+    image: postgres:15-alpine
+    container_name: invoice-postgres-dev
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: invoices
+      POSTGRES_USER: invoice_user
+      POSTGRES_PASSWORD: invoice_pass
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks:
+      - invoice-network
+    restart: unless-stopped
+    profiles:
+      - postgres
+
+  # 开发工具服务
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: invoice-mailhog
+    ports:
+      - "1025:1025"  # SMTP
+      - "8025:8025"  # Web UI
+    networks:
+      - invoice-network
+    restart: unless-stopped
+    profiles:
+      - dev-tools
+
+  # Redis管理界面
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: invoice-redis-ui
+    ports:
+      - "8081:8081"
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    depends_on:
+      - redis
+    networks:
+      - invoice-network
+    restart: unless-stopped
+    profiles:
+      - dev-tools
+
+networks:
+  invoice-network:
+    driver: bridge
+
+volumes:
+  minio_data:
+  redis_data:
+  postgres_data:

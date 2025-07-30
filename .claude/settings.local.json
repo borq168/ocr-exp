@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir:*)",
+      "Bash(chmod:*)",
+      "Bash(./scripts/dev.sh:*)",
+      "Bash(rm:*)",
+      "Bash(uv venv:*)",
+      "Bash(uv sync:*)",
+      "Bash(find:*)",
+      "Bash(uv pip install:*)",
+      "Bash(docker-compose:*)",
+      "Bash(lsof:*)",
+      "Bash(ls:*)",
+      "Bash(source:*)",
+      "Bash(python:*)",
+      "mcp__playwright__browser_file_upload",
+      "mcp__playwright__browser_press_key",
+      "mcp__playwright__browser_evaluate",
+      "mcp__playwright__browser_click",
+      "mcp__playwright__browser_console_messages",
+      "Bash(curl:*)",
+      "mcp__playwright__browser_close"
+    ],
+    "deny": []
+  }
+}
