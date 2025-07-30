@@ -29,66 +29,66 @@ print_error() {
 # 检查依赖
 check_dependencies() {
     print_status "检查依赖..."
-    
+
     # 检查Docker
     if ! command -v docker &> /dev/null; then
         print_error "Docker未安装，请先安装Docker"
         exit 1
     fi
-    
+
     # 检查Docker Compose
     if ! command -v docker-compose &> /dev/null; then
         print_error "Docker Compose未安装，请先安装Docker Compose"
         exit 1
     fi
-    
+
     # 检查uv
     if ! command -v uv &> /dev/null; then
         print_warning "uv未安装，正在安装..."
         curl -LsSf https://astral.sh/uv/install.sh | sh
         export PATH="$HOME/.cargo/bin:$PATH"
     fi
-    
+
     print_success "依赖检查完成"
 }
 
 # 环境设置
 setup_env() {
     print_status "设置开发环境..."
-    
+
     # 创建必要目录
     mkdir -p data/{db,minio,redis} logs temp
-    
+
     # 复制环境配置
     if [ -f ".env.example" ] && [ ! -f ".env" ]; then
         cp .env.example .env
         print_success "已创建.env配置文件"
         print_warning "请编辑.env文件，设置你的LLM API密钥"
     fi
-    
+
     # Python虚拟环境
     if [ ! -d ".venv" ]; then
         print_status "创建Python虚拟环境..."
         uv venv --python 3.11
     fi
-    
+
     # 安装Python依赖
     print_status "安装Python依赖..."
     uv sync --dev
-    
+
     print_success "环境设置完成"
 }
 
 # 启动中间件服务
 start_middleware() {
     print_status "启动中间件服务..."
-    
+
     # 启动基础服务
     docker-compose -f docker-compose.dev.yml up -d minio redis
-    
+
     # 等待服务启动
     sleep 3
-    
+
     # 检查服务状态
     if docker-compose -f docker-compose.dev.yml ps | grep -q "Up"; then
         print_success "中间件服务启动成功"
@@ -108,7 +108,7 @@ start_dev_tools() {
 # 启动应用服务
 start_app() {
     print_status "准备启动应用服务..."
-    
+
     print_success "环境准备完成！"
     echo
     echo "请在不同终端窗口中运行以下命令："
@@ -141,7 +141,7 @@ stop_services() {
 show_status() {
     print_status "服务状态："
     docker-compose -f docker-compose.dev.yml ps
-    
+
     echo
     print_status "服务地址："
     echo "  MinIO控制台: http://localhost:9001"

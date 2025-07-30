@@ -12,6 +12,7 @@
 ```
 
 **原因分析：**
+
 - 多个进程或线程同时访问数据库
 - 长时间持有数据库连接
 - 未正确关闭数据库连接
@@ -23,20 +24,23 @@
 ### 快速修复
 
 1. **检查数据库健康状态**
+
    ```bash
    uv run python app/cli.py db health
    ```
 
 2. **自动修复数据库问题**
+
    ```bash
    uv run python app/cli.py db fix
    ```
 
 3. **重启应用服务**
+
    ```bash
    # 如果使用Docker
    docker-compose restart backend
-   
+
    # 如果直接运行
    pkill -f "uvicorn.*main:app"
    uv run uvicorn app.main:app --reload
@@ -52,6 +56,7 @@ uv run python app/cli.py db health
 ```
 
 输出示例：
+
 ```
 📊 数据库健康报告:
   database_exists: ✅ True
@@ -85,6 +90,7 @@ uv run python app/cli.py db fix
 ```
 
 修复操作包括：
+
 - 启用WAL模式
 - 启用外键约束
 - 执行WAL检查点
@@ -112,6 +118,7 @@ sqlite3 invoices.db
 ```
 
 在SQLite命令行中执行：
+
 ```sql
 -- 检查当前模式
 PRAGMA journal_mode;

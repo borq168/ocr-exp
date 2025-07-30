@@ -17,17 +17,17 @@ services:
       - ENVIRONMENT=production
       - DEBUG=false
       - LOG_LEVEL=INFO
-      
+
       # 数据库配置
       - DATABASE__URL=sqlite:///./data/db/invoices.db
-      
+
       # MinIO配置
       - MINIO__ENDPOINT=minio:9000
       - MINIO__ACCESS_KEY=admin
       - MINIO__SECRET_KEY=admin123456
       - MINIO__BUCKET=invoices
       - MINIO__SECURE=false
-      
+
       # 大模型API配置（使用外部API服务）
       - LLM__QWEN_URL=${QWEN_API_URL:-https://dashscope.aliyuncs.com/api/v1}
       - LLM__TONGYI_URL=${TONGYI_API_URL:-https://dashscope.aliyuncs.com/api/v1}
@@ -36,10 +36,10 @@ services:
       - LLM__MAX_RETRIES=3
       - LLM__TEMPERATURE=0.1
       - LLM__MAX_TOKENS=2000
-      
+
       # Redis配置
       - REDIS__URL=redis://redis:6379/0
-      
+
       # 功能开关
       - ENABLE_AUDIT=true
       - ENABLE_QA=true

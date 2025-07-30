@@ -11,8 +11,8 @@
                     <h2 style="margin: 0">📋 发票OCR审计系统</h2>
                   </n-space>
                   <n-space>
-                    <n-button 
-                      type="primary" 
+                    <n-button
+                      type="primary"
                       @click="$router.push('/')"
                       v-if="$route.path !== '/'"
                     >
@@ -21,7 +21,7 @@
                   </n-space>
                 </n-space>
               </n-layout-header>
-              
+
               <n-layout-content style="padding: 24px">
                 <router-view />
               </n-layout-content>
@@ -34,18 +34,25 @@
 </template>
 
 <script setup>
-import { 
-  NConfigProvider, NMessageProvider, NDialogProvider, NNotificationProvider,
-  NLayout, NLayoutHeader, NLayoutContent, NSpace, NButton
-} from 'naive-ui'
+import {
+  NConfigProvider,
+  NMessageProvider,
+  NDialogProvider,
+  NNotificationProvider,
+  NLayout,
+  NLayoutHeader,
+  NLayoutContent,
+  NSpace,
+  NButton,
+} from "naive-ui";
 </script>
 
 <style>
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu",
+    "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

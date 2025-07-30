@@ -42,38 +42,38 @@ check_uv() {
 # 创建开发环境
 setup_dev() {
     print_status "设置开发环境..."
-    
+
     # 检查UV
     check_uv
-    
+
     # 创建虚拟环境
     print_status "创建虚拟环境..."
     uv venv --python 3.11
-    
+
     # 激活虚拟环境提示
     print_warning "请运行以下命令激活虚拟环境:"
     echo "source .venv/bin/activate  # Linux/Mac"
     echo "# 或"
     echo ".venv\\Scripts\\activate     # Windows"
-    
+
     # 安装开发依赖
     print_status "安装开发依赖..."
     uv sync --dev
-    
+
     # 创建必要目录
     print_status "创建项目目录..."
     mkdir -p data/{db,minio,redis} logs tests docs
-    
+
     # 复制环境配置
     if [ -f ".env.example" ] && [ ! -f ".env" ]; then
         cp .env.example .env
         print_success "已创建.env配置文件"
     fi
-    
+
     # 安装pre-commit钩子
     print_status "安装Git钩子..."
     uv run pre-commit install
-    
+
     print_success "开发环境设置完成！"
     echo
     echo "快速开始:"
@@ -85,50 +85,50 @@ setup_dev() {
 # 生产环境安装
 setup_prod() {
     print_status "设置生产环境..."
-    
+
     check_uv
-    
+
     # 创建虚拟环境
     uv venv --python 3.11
-    
+
     # 只安装生产依赖
     print_status "安装生产依赖..."
     uv sync --no-dev
-    
+
     # 添加生产依赖
     uv add gunicorn prometheus-client
-    
+
     print_success "生产环境设置完成！"
 }
 
 # 更新依赖
 update_deps() {
     print_status "更新项目依赖..."
-    
+
     # 更新lockfile
     uv lock --upgrade
-    
+
     # 同步依赖
     uv sync
-    
+
     print_success "依赖更新完成！"
 }
 
 # 清理环境
 clean() {
     print_status "清理项目环境..."
-    
+
     # 删除虚拟环境
     if [ -d ".venv" ]; then
         rm -rf .venv
         print_success "虚拟环境已删除"
     fi
-    
+
     # 清理缓存
     rm -rf __pycache__ .pytest_cache .mypy_cache .coverage htmlcov
     find . -name "*.pyc" -delete
     find . -name "__pycache__" -type d -exec rm -rf {} +
-    
+
     print_success "环境清理完成！"
 }
 
