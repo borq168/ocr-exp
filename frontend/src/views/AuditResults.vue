@@ -129,6 +129,20 @@
           <n-card title="问题详情">
             <template #header-extra>
               <n-space>
+                <n-button-group size="small">
+                  <n-button
+                    :type="viewMode === 'grouped' ? 'primary' : 'default'"
+                    @click="viewMode = 'grouped'"
+                  >
+                    按问题分组
+                  </n-button>
+                  <n-button
+                    :type="viewMode === 'list' ? 'primary' : 'default'"
+                    @click="viewMode = 'list'"
+                  >
+                    问题列表
+                  </n-button>
+                </n-button-group>
                 <n-select
                   v-model:value="selectedSeverity"
                   :options="severityOptions"
@@ -148,7 +162,86 @@
               </n-space>
             </template>
 
+            <!-- 按问题分组视图 -->
+            <div v-if="viewMode === 'grouped'" class="grouped-issues">
+              <n-scrollbar style="max-height: 600px">
+                <n-space vertical size="medium">
+                  <div
+                    v-for="(group, groupKey) in groupedIssues"
+                    :key="groupKey"
+                    class="issue-group"
+                  >
+                    <n-card size="small" :bordered="false" class="issue-card">
+                      <template #header>
+                        <div class="issue-header">
+                          <div class="issue-info">
+                            <n-tag
+                              :type="getSeverityAlertType(group.severity)"
+                              size="medium"
+                              class="severity-tag"
+                            >
+                              {{ getSeverityText(group.severity) }}
+                            </n-tag>
+                            <span class="rule-name">{{ group.rule_name }}</span>
+                            <n-tag
+                              type="info"
+                              size="small"
+                              class="affected-count"
+                            >
+                              影响{{ group.invoices.length }}张发票
+                            </n-tag>
+                          </div>
+                        </div>
+                      </template>
+                      
+                      <div class="issue-content">
+                        <div class="issue-description">
+                          <p>{{ group.detail }}</p>
+                          <div v-if="group.invoices.length > 1" class="related-invoices-summary">
+                            <n-tag type="info" size="small">
+                              涉及发票: {{ group.invoices.map(inv => inv.invoice_id).join(', ') }}
+                            </n-tag>
+                          </div>
+                        </div>
+                        
+                        <n-divider style="margin: 16px 0;" />
+                        
+                        <div class="affected-invoices">
+                          <h4 class="section-title">受影响的发票:</h4>
+                          <div class="invoice-list">
+                            <div
+                              v-for="invoice in group.invoices"
+                              :key="invoice.invoice_id"
+                              class="invoice-item"
+                            >
+                              <div class="invoice-basic-info">
+                                <span class="invoice-id">发票 #{{ invoice.invoice_id }}</span>
+                                <n-button
+                                  size="small"
+                                  type="primary"
+                                  text
+                                  @click="viewInvoiceDetail(invoice.invoice_id)"
+                                >
+                                  查看详情
+                                </n-button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </n-card>
+                  </div>
+                </n-space>
+              </n-scrollbar>
+              
+              <div v-if="Object.keys(groupedIssues).length === 0" class="empty-state">
+                <n-empty description="没有找到符合条件的问题" />
+              </div>
+            </div>
+
+            <!-- 传统列表视图 -->
             <n-data-table
+              v-else
               :columns="resultColumns"
               :data="filteredResults"
               :loading="loading"
@@ -365,6 +458,7 @@ import {
   NTag,
   NDataTable,
   NButton,
+  NButtonGroup,
   NIcon,
   NSelect,
   NAlert,
@@ -409,6 +503,7 @@ const auditData = ref({
 // 筛选状态
 const selectedSeverity = ref(null);
 const selectedRule = ref(null);
+const viewMode = ref('grouped'); // 新增：视图模式，默认按发票分组
 
 // 发票详情模态框状态
 const showInvoiceModal = ref(false);
@@ -446,6 +541,86 @@ const filteredResults = computed(() => {
   }
 
   return results;
+});
+
+// 按问题分组的发票列表
+const groupedIssues = computed(() => {
+  const groups = {};
+  const filtered = filteredResults.value;
+  
+  filtered.forEach(issue => {
+    // 改进的分组策略：
+    // 1. 对于明确提到"关联发票ID"的问题，使用规则名+问题描述的核心部分作为key
+    // 2. 对于其他问题，使用规则名+严重程度+完整问题描述作为key
+    let groupKey;
+    let cleanDetail = issue.detail;
+    
+    // 检查是否是涉及多发票的关联问题
+    const relationPattern = /关联发票ID[：:]\s*(\d+(?:\s*[,，、]\s*\d+)*)/;
+    const duplicatePattern = /(重复开票|异常交易|同一销售方|同一购买方)/;
+    
+    if (relationPattern.test(issue.detail) || duplicatePattern.test(issue.detail)) {
+      // 对于关联问题，移除具体的发票ID信息，只保留问题的核心描述
+      cleanDetail = issue.detail
+        .replace(/（关联发票ID[：:][^）]*）/g, '')
+        .replace(/\(关联发票ID[：:][^)]*\)/g, '')
+        .replace(/关联发票ID[：:]\s*\d+(?:\s*[,，、]\s*\d+)*/g, '')
+        .trim();
+      
+      // 使用规则名+核心问题描述作为分组key
+      groupKey = `${issue.rule_name}|${cleanDetail}`;
+    } else {
+      // 对于普通问题，使用完整信息作为分组key
+      groupKey = `${issue.rule_name}|${issue.severity}|${issue.detail}`;
+    }
+    
+    if (!groups[groupKey]) {
+      groups[groupKey] = {
+        rule_name: issue.rule_name,
+        severity: issue.severity,
+        detail: cleanDetail,
+        invoices: [],
+        originalDetail: issue.detail // 保留原始详情用于调试
+      };
+    } else {
+      // 如果是合并的问题，取最高严重程度
+      const severityOrder = { error: 0, warn: 1, info: 2 };
+      if (severityOrder[issue.severity] < severityOrder[groups[groupKey].severity]) {
+        groups[groupKey].severity = issue.severity;
+      }
+    }
+    
+    // 避免重复添加同一发票
+    if (!groups[groupKey].invoices.find(inv => inv.invoice_id === issue.invoice_id)) {
+      groups[groupKey].invoices.push({
+        invoice_id: issue.invoice_id,
+        issue_id: issue.id
+      });
+    }
+  });
+  
+  // 按严重程度排序分组
+  const sortedGroups = {};
+  const severityOrder = { error: 0, warn: 1, info: 2 };
+  
+  Object.keys(groups)
+    .sort((a, b) => {
+      const severityA = groups[a].severity;
+      const severityB = groups[b].severity;
+      const severityDiff = severityOrder[severityA] - severityOrder[severityB];
+      
+      // 如果严重程度相同，按影响发票数量排序（多的在前）
+      if (severityDiff === 0) {
+        return groups[b].invoices.length - groups[a].invoices.length;
+      }
+      
+      return severityDiff;
+    })
+    .forEach(key => {
+      sortedGroups[key] = groups[key];
+    });
+  
+  return sortedGroups;
 });
 
 // 表格列配置
@@ -592,6 +767,36 @@ const getSeverityPercent = (severity) => {
   const total = summary.value.total_issues;
   if (total === 0) return 0;
   return Math.round((summary.value.severity_counts[severity] / total) * 100);
+};
+
+// 获取发票组的最高严重程度
+const getInvoiceGroupSeverity = (issues) => {
+  const hasSeverity = (severity) => issues.some(issue => issue.severity === severity);
+  
+  if (hasSeverity('error')) return 'error';
+  if (hasSeverity('warn')) return 'warning';
+  if (hasSeverity('info')) return 'info';
+  return 'default';
+};
+
+// 获取严重程度对应的alert类型
+const getSeverityAlertType = (severity) => {
+  switch (severity) {
+    case 'error': return 'error';
+    case 'warn': return 'warning';
+    case 'info': return 'info';
+    default: return 'default';
+  }
+};
+
+// 获取严重程度文本
+const getSeverityText = (severity) => {
+  switch (severity) {
+    case 'error': return '严重';
+    case 'warn': return '警告';
+    case 'info': return '提示';
+    default: return '未知';
+  }
 };
 
 const viewInvoiceDetail = async (invoiceId) => {
@@ -797,5 +1002,112 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* 新增样式：按问题分组的发票展示 */
+.grouped-issues {
+  min-height: 200px;
+}
+
+.issue-group {
+  margin-bottom: 20px;
+}
+
+.issue-card {
+  border: 1px solid #e0e0e6;
+  border-radius: 12px;
+  transition: box-shadow 0.3s ease;
+  background: #fff;
+}
+
+.issue-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.issue-header {
+  width: 100%;
+}
+
+.issue-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.severity-tag {
+  font-weight: 600;
+}
+
+.rule-name {
+  font-weight: 600;
+  font-size: 15px;
+  color: #333;
+  flex: 1;
+}
+
+.affected-count {
+  font-weight: 500;
+}
+
+.issue-content {
+  padding: 4px 0;
+}
+
+.issue-description {
+  margin-bottom: 12px;
+}
+
+.issue-description p {
+  margin: 0 0 8px 0;
+  color: #666;
+  line-height: 1.5;
+  font-size: 14px;
+}
+
+.related-invoices-summary {
+  margin-top: 8px;
+}
+
+.section-title {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+}
+
+.invoice-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.invoice-item {
+  padding: 12px 16px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  border: 1px solid #e9ecef;
+  transition: all 0.2s ease;
+}
+
+.invoice-item:hover {
+  background: #e9ecef;
+  border-color: #dee2e6;
+}
+
+.invoice-basic-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.invoice-id {
+  font-weight: 500;
+  color: #495057;
+}
+
+.empty-state {
+  padding: 40px 0;
+  text-align: center;
 }
 </style>

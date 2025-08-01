@@ -74,7 +74,7 @@ class LLMSettings(BaseSettings):
     """大语言模型配置"""
 
     base_url: str = Field(
-        default="https://api.openai.com/v1", description="LLM服务基础地址"
+        default="https://api.siliconflow.cn/v1", description="LLM服务基础地址"
     )
     api_key: str = Field(default="", description="API密钥")
     timeout: int = Field(default=60, description="请求超时时间(秒)")
@@ -84,11 +84,11 @@ class LLMSettings(BaseSettings):
 
     # 模型配置
     vision_model: str = Field(
-        default="gpt-4-vision-preview", description="视觉模型名称"
+        default="Qwen/Qwen2.5-VL-72B-Instruct", description="视觉模型名称"
     )
-    text_model: str = Field(default="gpt-4", description="文本模型名称")
+    text_model: str = Field(default="Qwen/Qwen3-32B", description="文本模型名称")
     embedding_model: str = Field(
-        default="text-embedding-ada-002", description="向量化模型名称"
+        default="Qwen/Qwen3-Embedding-8B", description="向量化模型名称"
     )
 
     @field_validator("base_url")

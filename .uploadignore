@@ -1,0 +1,48 @@
+# 缓存和临时文件
+node_modules/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+.env.local
+.DS_Store
+
+# 构建产物
+dist/
+build/
+*.egg-info/
+
+# 日志文件
+logs/
+*.log
+
+# 数据库文件
+data/db/
+*.db
+*.db-shm
+*.db-wal
+
+# MinIO数据
+data/minio/
+
+# Redis数据  
+data/redis/
+
+# 临时文件
+temp/
+tmp/
+.tmp/
+
+# IDE文件
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 系统文件
+Thumbs.db
+.DS_Store

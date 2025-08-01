@@ -143,7 +143,18 @@ const uploadForm = ref({
 
 const uploadRules = {
   name: [{ required: true, message: "请输入发票集名称", trigger: "blur" }],
-  files: [{ required: true, message: "请选择要上传的文件", trigger: "change" }],
+  files: [
+    {
+      required: true,
+      validator: (rule, value) => {
+        if (!value || value.length === 0) {
+          return new Error("请选择要上传的文件");
+        }
+        return true;
+      },
+      trigger: "change",
+    },
+  ],
 };
 
 // 表格列配置

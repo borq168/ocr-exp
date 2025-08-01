@@ -60,7 +60,11 @@ class OCRService:
 
             # 检查是否为多模态模型
             if self._is_vision_model():
-                # 使用多模态模型直接处理图片
+                # 对于视觉模型，需要确保输入是图片格式
+                if file_url.lower().endswith(".pdf"):
+                    # PDF需要转换为图片
+                    file_content = self._convert_pdf_to_image(file_content)
+                
                 file_base64 = base64.b64encode(file_content).decode("utf-8")
                 result = await self._call_vision_api(file_content, file_base64)
             else:
@@ -120,11 +124,49 @@ class OCRService:
             logger.error(f"图片OCR失败: {e}")
             raise Exception(f"图片OCR失败: {str(e)}")
 
+    def _convert_pdf_to_image(self, pdf_content: bytes) -> bytes:
+        """将PDF转换为图片"""
+        try:
+            doc = fitz.open(stream=pdf_content, filetype="pdf")
+            # 取第一页转换为图片
+            page = doc[0]
+            # 设置缩放比例以获得更好的图片质量
+            mat = fitz.Matrix(2.0, 2.0)  # 2倍缩放
+            pix = page.get_pixmap(matrix=mat)
+            img_data = pix.tobytes("png")
+            doc.close()
+            logger.info("PDF已转换为PNG图片用于视觉API处理")
+            return img_data
+        except Exception as e:
+            logger.error(f"PDF转图片失败: {e}")
+            raise Exception(f"PDF转图片失败: {str(e)}")
+
+    def _detect_image_format(self, file_content: bytes) -> str:
+        """检测图片格式，仅返回image/类型的MIME类型"""
+        try:
+            # 此时PDF已经转换为图片，不需要特殊处理
+            image = Image.open(io.BytesIO(file_content))
+            format_map = {
+                'JPEG': 'image/jpeg',
+                'PNG': 'image/png',
+                'GIF': 'image/gif',
+                'BMP': 'image/bmp',
+                'WEBP': 'image/webp'
+            }
+            detected_format = format_map.get(image.format, 'image/jpeg')
+            logger.info(f"检测到图片格式: {image.format} -> {detected_format}")
+            return detected_format
+        except Exception as e:
+            logger.warning(f"无法检测图片格式: {e}，使用默认格式jpeg")
+            return 'image/jpeg'
+
     async def _call_vision_api(
         self, file_content: bytes, file_base64: str
     ) -> Dict[str, Any]:
         """调用多模态视觉API"""
         system_prompt = self._get_system_prompt()
+        image_format = self._detect_image_format(file_content)
+        logger.info(f"检测到文件格式: {image_format}")
 
         for attempt in range(self.max_retries + 1):
             try:
@@ -139,7 +181,7 @@ class OCRService:
                                 {
                                     "type": "image_url",
                                     "image_url": {
-                                        "url": f"data:image/jpeg;base64,{file_base64}"
+                                        "url": f"data:{image_format};base64,{file_base64}"
                                     },
                                 },
                                 {"type": "text", "text": "请提取这张发票的结构化信息"},
