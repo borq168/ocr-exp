@@ -12,8 +12,8 @@ services:
     expose:
       - "8000"
     volumes:
-      - ${DATA_DIR:-./data}/db:/app/data/db
-      - ${DATA_DIR:-./data}/../logs:/app/logs
+      - ${DATA_DIR:-./data}/db:/app/app/data/db
+      - ${DATA_DIR:-./data}/../logs:/app/app/logs
     environment:
       # 基础配置
       - ENVIRONMENT=production
@@ -21,7 +21,7 @@ services:
       - LOG_LEVEL=INFO
 
       # 数据库配置
-      - DATABASE__URL=sqlite:///./data/db/invoices.db
+      - DATABASE__URL=sqlite:///app/data/db/invoices.db
 
       # MinIO配置
       - MINIO__ENDPOINT=minio:9000

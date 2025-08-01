@@ -408,7 +408,7 @@
                   <iframe
                     v-if="selectedInvoiceDetail.file_url"
                     :src="
-                      selectedInvoiceDetail.file_url +
+                      convertMinioUrl(selectedInvoiceDetail.file_url) +
                       '#toolbar=1&navpanes=0&scrollbar=1'
                     "
                     :style="{
@@ -478,6 +478,7 @@ import {
 } from "@vicons/ionicons5";
 import api from "@/utils/api";
 import dayjs from "dayjs";
+import { convertMinioUrl } from "@/utils/fileUtils";
 
 const route = useRoute();
 const message = useMessage();
@@ -863,7 +864,7 @@ const resetZoom = () => {
 
 const openInNewTab = () => {
   if (selectedInvoiceDetail.value?.file_url) {
-    window.open(selectedInvoiceDetail.value.file_url, "_blank");
+    window.open(convertMinioUrl(selectedInvoiceDetail.value.file_url), "_blank");
   }
 };
 

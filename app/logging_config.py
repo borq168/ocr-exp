@@ -27,9 +27,16 @@ class LogManager:
         # 移除默认handler
         logger.remove()
 
-        # 确保日志目录存在
-        log_dir = Path("logs")
-        log_dir.mkdir(exist_ok=True)
+        # 确保日志目录存在 - 支持Docker环境
+        # 在Docker中，使用/tmp/logs确保有写权限
+        if Path("/app/app").exists():
+            # Docker环境 - 使用临时目录确保写权限
+            log_dir = Path("/tmp/logs")
+        else:
+            # 本地开发环境
+            log_dir = Path("logs")
+            
+        log_dir.mkdir(exist_ok=True, parents=True)
 
         # 控制台输出 - 开发环境彩色，生产环境简化
         if settings.debug:

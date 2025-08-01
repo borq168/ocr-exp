@@ -240,7 +240,7 @@
                 <div style="text-align: center; min-height: 400px">
                   <iframe
                     v-if="selectedInvoice.file_url"
-                    :src="selectedInvoice.file_url"
+                    :src="convertMinioUrl(selectedInvoice.file_url)"
                     style="width: 100%; height: 500px; border: none"
                     @load="loadingPreview = false"
                     @error="loadingPreview = false"
@@ -482,6 +482,7 @@ import {
 } from "@vicons/ionicons5";
 import api from "@/utils/api";
 import dayjs from "dayjs";
+import { convertMinioUrl } from "@/utils/fileUtils";
 
 const props = defineProps({
   id: {

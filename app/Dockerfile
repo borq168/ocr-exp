@@ -43,15 +43,18 @@ COPY --from=builder /opt/venv /opt/venv
 # 设置Python路径
 ENV PATH="/opt/venv/bin:$PATH"
 
-# 复制应用代码
-COPY app/ .
+# 复制应用代码 - 保持包结构
+COPY app/ app/
 
 # 创建必要目录并设置权限
-RUN mkdir -p data/db logs temp && \
+RUN mkdir -p app/logs app/temp app/data/db && \
     chown -R appuser:appuser /app
 
 # 切换到非root用户
 USER appuser
+
+# 设置Python路径以支持相对导入
+ENV PYTHONPATH="/app:$PYTHONPATH"
 
 # 暴露端口
 EXPOSE 8000
@@ -60,5 +63,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
-# 启动命令 - 生产环境不使用reload
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+# 启动命令 - 使用模块方式启动以支持相对导入
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
