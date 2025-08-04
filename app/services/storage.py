@@ -76,3 +76,27 @@ class StorageService:
         except S3Error as e:
             print(f"❌ 删除文件失败: {e}")
             return False
+
+    def get_file_content(self, object_name: str) -> bytes:
+        """获取文件内容"""
+        try:
+            response = self.client.get_object(self.bucket_name, object_name)
+            return response.read()
+        except S3Error as e:
+            print(f"❌ 获取文件内容失败: {e}")
+            raise e
+        finally:
+            if 'response' in locals():
+                response.close()
+
+    def get_multiple_files_content(self, object_names: list) -> dict:
+        """批量获取多个文件内容"""
+        results = {}
+        for object_name in object_names:
+            try:
+                content = self.get_file_content(object_name)
+                results[object_name] = content
+            except Exception as e:
+                print(f"❌ 获取文件 {object_name} 失败: {e}")
+                results[object_name] = None
+        return results

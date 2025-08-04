@@ -130,17 +130,17 @@
             <template #header-extra>
               <n-space>
                 <n-button-group size="small">
-                  <n-button
+                  <n-button 
                     :type="viewMode === 'grouped' ? 'primary' : 'default'"
                     @click="viewMode = 'grouped'"
                   >
-                    按问题分组
+                    分组视图
                   </n-button>
-                  <n-button
+                  <n-button 
                     :type="viewMode === 'list' ? 'primary' : 'default'"
                     @click="viewMode = 'list'"
                   >
-                    问题列表
+                    列表视图
                   </n-button>
                 </n-button-group>
                 <n-select
@@ -196,9 +196,26 @@
                       
                       <div class="issue-content">
                         <div class="issue-description">
-                          <p>{{ group.detail }}</p>
+                          <p><strong>问题概述:</strong> {{ group.detail }}</p>
+                          
+                          <!-- 显示原始问题详情（如果有多个不同的描述） -->
+                          <div v-if="group.originalDetails && group.originalDetails.length > 1" class="original-details">
+                            <n-divider style="margin: 12px 0;" />
+                            <h5 style="margin: 8px 0; color: #666; font-size: 13px;">具体问题详情:</h5>
+                            <div class="details-list">
+                              <div 
+                                v-for="(detail, index) in group.originalDetails" 
+                                :key="index"
+                                class="detail-item"
+                              >
+                                <n-tag type="info" size="tiny" style="margin-right: 8px;">{{ index + 1 }}</n-tag>
+                                <span class="detail-text">{{ detail }}</span>
+                              </div>
+                            </div>
+                          </div>
+                          
                           <div v-if="group.invoices.length > 1" class="related-invoices-summary">
-                            <n-tag type="info" size="small">
+                            <n-tag type="info" size="small" style="margin-top: 12px;">
                               涉及发票: {{ group.invoices.map(inv => inv.invoice_id).join(', ') }}
                             </n-tag>
                           </div>
@@ -216,14 +233,28 @@
                             >
                               <div class="invoice-basic-info">
                                 <span class="invoice-id">发票 #{{ invoice.invoice_id }}</span>
-                                <n-button
-                                  size="small"
-                                  type="primary"
-                                  text
-                                  @click="viewInvoiceDetail(invoice.invoice_id)"
-                                >
-                                  查看详情
-                                </n-button>
+                                <div class="invoice-actions">
+                                  <n-button
+                                    size="small"
+                                    type="primary"
+                                    text
+                                    @click="viewInvoiceDetail(invoice.invoice_id)"
+                                  >
+                                    查看详情
+                                  </n-button>
+                                  <!-- 显示该发票的具体问题描述 -->
+                                  <n-popover trigger="hover" placement="top">
+                                    <template #trigger>
+                                      <n-button size="small" text type="info">
+                                        <n-icon><information-circle-outline /></n-icon>
+                                      </n-button>
+                                    </template>
+                                    <div style="max-width: 300px;">
+                                      <strong>具体问题:</strong><br/>
+                                      {{ invoice.original_detail }}
+                                    </div>
+                                  </n-popover>
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -240,15 +271,16 @@
             </div>
 
             <!-- 传统列表视图 -->
-            <n-data-table
-              v-else
-              :columns="resultColumns"
-              :data="filteredResults"
-              :loading="loading"
-              size="small"
-              :pagination="{ pageSize: 10 }"
-              max-height="600"
-            />
+            <div v-else>
+              <n-data-table
+                :columns="resultColumns"
+                :data="filteredResults"
+                :loading="loading"
+                size="small"
+                :pagination="{ pageSize: 10 }"
+                max-height="600"
+              />
+            </div>
           </n-card>
         </n-grid-item>
       </n-grid>
@@ -475,6 +507,7 @@ import {
   CloseOutline,
   AddOutline,
   RemoveOutline,
+  InformationCircleOutline,
 } from "@vicons/ionicons5";
 import api from "@/utils/api";
 import dayjs from "dayjs";
@@ -544,50 +577,109 @@ const filteredResults = computed(() => {
   return results;
 });
 
+// 计算文本相似度的函数
+const calculateSimilarity = (str1, str2) => {
+  // 移除数字、标点符号，只保留核心文字内容
+  const normalize = (str) => {
+    return str
+      .replace(/\d+/g, '') // 移除数字
+      .replace(/[，。、；：！？()（）\[\]【】""'']/g, '') // 移除标点
+      .replace(/\s+/g, '') // 移除空格
+      .toLowerCase();
+  };
+  
+  const norm1 = normalize(str1);
+  const norm2 = normalize(str2);
+  
+  if (norm1 === norm2) return 1;
+  if (norm1.length === 0 || norm2.length === 0) return 0;
+  
+  // 计算最长公共子序列长度
+  const lcs = (a, b) => {
+    const dp = Array(a.length + 1).fill().map(() => Array(b.length + 1).fill(0));
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        if (a[i-1] === b[j-1]) {
+          dp[i][j] = dp[i-1][j-1] + 1;
+        } else {
+          dp[i][j] = Math.max(dp[i-1][j], dp[i][j-1]);
+        }
+      }
+    }
+    return dp[a.length][b.length];
+  };
+  
+  const lcsLength = lcs(norm1, norm2);
+  const maxLength = Math.max(norm1.length, norm2.length);
+  return lcsLength / maxLength;
+};
+
 // 按问题分组的发票列表
 const groupedIssues = computed(() => {
   const groups = {};
   const filtered = filteredResults.value;
+  const SIMILARITY_THRESHOLD = 0.7; // 相似度阈值
   
   filtered.forEach(issue => {
-    // 改进的分组策略：
-    // 1. 对于明确提到"关联发票ID"的问题，使用规则名+问题描述的核心部分作为key
-    // 2. 对于其他问题，使用规则名+严重程度+完整问题描述作为key
-    let groupKey;
+    let groupKey = null;
     let cleanDetail = issue.detail;
     
-    // 检查是否是涉及多发票的关联问题
-    const relationPattern = /关联发票ID[：:]\s*(\d+(?:\s*[,，、]\s*\d+)*)/;
-    const duplicatePattern = /(重复开票|异常交易|同一销售方|同一购买方)/;
+    // 预处理：移除具体的发票ID、金额等变化信息
+    cleanDetail = issue.detail
+      .replace(/（关联发票ID[：:][^）]*）/g, '')
+      .replace(/\(关联发票ID[：:][^)]*\)/g, '')
+      .replace(/关联发票ID[：:]\s*\d+(?:\s*[,，、]\s*\d+)*/g, '')
+      .replace(/发票号码\s*[\w\d-]+/g, '发票号码')
+      .replace(/金额\s*[\d.,]+/g, '金额')
+      .replace(/\d{4}-\d{2}-\d{2}/g, '日期')
+      .replace(/¥[\d.,]+/g, '金额')
+      .trim();
     
-    if (relationPattern.test(issue.detail) || duplicatePattern.test(issue.detail)) {
-      // 对于关联问题，移除具体的发票ID信息，只保留问题的核心描述
-      cleanDetail = issue.detail
-        .replace(/（关联发票ID[：:][^）]*）/g, '')
-        .replace(/\(关联发票ID[：:][^)]*\)/g, '')
-        .replace(/关联发票ID[：:]\s*\d+(?:\s*[,，、]\s*\d+)*/g, '')
-        .trim();
+    // 查找是否有相似的现有分组
+    for (const existingKey of Object.keys(groups)) {
+      const existingGroup = groups[existingKey];
       
-      // 使用规则名+核心问题描述作为分组key
-      groupKey = `${issue.rule_name}|${cleanDetail}`;
-    } else {
-      // 对于普通问题，使用完整信息作为分组key
-      groupKey = `${issue.rule_name}|${issue.severity}|${issue.detail}`;
+      // 必须是同一规则
+      if (existingGroup.rule_name !== issue.rule_name) continue;
+      
+      // 计算问题描述的相似度
+      const similarity = calculateSimilarity(cleanDetail, existingGroup.cleanDetail);
+      
+      if (similarity >= SIMILARITY_THRESHOLD) {
+        groupKey = existingKey;
+        break;
+      }
     }
     
-    if (!groups[groupKey]) {
+    // 如果没找到相似分组，创建新分组
+    if (!groupKey) {
+      groupKey = `${issue.rule_name}|${Date.now()}|${Math.random()}`;
       groups[groupKey] = {
         rule_name: issue.rule_name,
         severity: issue.severity,
         detail: cleanDetail,
+        cleanDetail: cleanDetail,
         invoices: [],
-        originalDetail: issue.detail // 保留原始详情用于调试
+        originalDetails: [issue.detail] // 保存所有原始详情
       };
     } else {
-      // 如果是合并的问题，取最高严重程度
+      // 合并到现有分组
+      const existingGroup = groups[groupKey];
+      
+      // 取最高严重程度
       const severityOrder = { error: 0, warn: 1, info: 2 };
-      if (severityOrder[issue.severity] < severityOrder[groups[groupKey].severity]) {
-        groups[groupKey].severity = issue.severity;
+      if (severityOrder[issue.severity] < severityOrder[existingGroup.severity]) {
+        existingGroup.severity = issue.severity;
+      }
+      
+      // 保存原始详情
+      if (!existingGroup.originalDetails.includes(issue.detail)) {
+        existingGroup.originalDetails.push(issue.detail);
+      }
+      
+      // 如果新问题描述更详细，更新显示的描述
+      if (issue.detail.length > existingGroup.detail.length) {
+        existingGroup.detail = cleanDetail;
       }
     }
     
@@ -595,7 +687,8 @@ const groupedIssues = computed(() => {
     if (!groups[groupKey].invoices.find(inv => inv.invoice_id === issue.invoice_id)) {
       groups[groupKey].invoices.push({
         invoice_id: issue.invoice_id,
-        issue_id: issue.id
+        issue_id: issue.id,
+        original_detail: issue.detail
       });
     }
   });
@@ -1003,6 +1096,130 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* 问题分组相关样式 */
+.issue-group {
+  margin-bottom: 16px;
+}
+
+.issue-card {
+  border: 1px solid #e0e0e6;
+  border-radius: 8px;
+  transition: box-shadow 0.3s ease;
+}
+
+.issue-card:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.issue-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.issue-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.severity-tag {
+  font-weight: 600;
+}
+
+.rule-name {
+  font-weight: 500;
+  color: #333;
+}
+
+.affected-count {
+  font-size: 12px;
+}
+
+.issue-content {
+  margin-top: 8px;
+}
+
+.issue-description p {
+  margin: 0 0 8px 0;
+  line-height: 1.6;
+}
+
+.original-details {
+  background-color: #f8f9fa;
+  padding: 12px;
+  border-radius: 6px;
+  margin-top: 12px;
+}
+
+.details-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.detail-item:last-child {
+  border-bottom: none;
+}
+
+.detail-text {
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #555;
+}
+
+.section-title {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+}
+
+.invoice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.invoice-item {
+  padding: 8px 12px;
+  background-color: #f5f5f5;
+  border-radius: 6px;
+  border: 1px solid #e0e0e0;
+}
+
+.invoice-basic-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.invoice-id {
+  font-weight: 500;
+  color: #333;
+}
+
+.invoice-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 40px 20px;
+  color: #999;
 }
 
 /* 新增样式：按问题分组的发票展示 */

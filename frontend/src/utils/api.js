@@ -36,6 +36,12 @@ export default {
     reprocess: (id) => api.post(`/invoice_sets/${id}/reprocess`),
     getRecognitionSummary: (id) =>
       api.get(`/invoice_sets/${id}/recognition_summary`),
+    download: async (id) => {
+      const response = await axios.get(`/api/invoice_sets/${id}/download`, {
+        responseType: 'blob'
+      });
+      return response.data;
+    },
   },
 
   // 发票相关API

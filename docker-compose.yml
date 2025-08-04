@@ -21,7 +21,7 @@ services:
       - LOG_LEVEL=INFO
 
       # 数据库配置
-      - DATABASE__URL=sqlite:///app/data/db/invoices.db
+      - DATABASE_URL=sqlite:////app/app/data/db/invoices.db
 
       # MinIO配置
       - MINIO__ENDPOINT=minio:9000

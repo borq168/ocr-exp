@@ -5,12 +5,14 @@ FastAPI主应用程序
 import asyncio
 import hashlib
 import json
+import zipfile
 from datetime import datetime
+from io import BytesIO
 from typing import List, Optional
-
+from urllib.parse import quote
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import func
 from sqlmodel import Session, select
 
@@ -133,6 +135,73 @@ async def get_invoice_set(set_id: int, session: Session = Depends(get_session)):
     if not invoice_set:
         raise HTTPException(status_code=404, detail="发票集不存在")
     return invoice_set
+
+
+@app.get("/invoice_sets/{set_id}/download")
+async def download_invoice_set(set_id: int, session: Session = Depends(get_session)):
+    """下载发票集中的所有发票文件（ZIP格式）"""
+    # 验证发票集存在
+    invoice_set = session.get(InvoiceSet, set_id)
+    if not invoice_set:
+        raise HTTPException(status_code=404, detail="发票集不存在")
+    
+    # 获取发票集中的所有发票
+    statement = select(Invoice).where(Invoice.set_id == set_id)
+    invoices = session.exec(statement).all()
+    
+    if not invoices:
+        raise HTTPException(status_code=400, detail="发票集中没有发票文件")
+    
+    # 创建ZIP文件
+    zip_buffer = BytesIO()
+    
+    with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+        for invoice in invoices:
+            try:
+                # 从文件URL提取object_name
+                if not invoice.file_url:
+                    continue
+                    
+                url_parts = invoice.file_url.split(f"/{storage_service.bucket_name}/", 1)
+                if len(url_parts) != 2:
+                    continue
+                    
+                object_name = url_parts[1]
+                
+                # 获取文件内容
+                file_content = storage_service.get_file_content(object_name)
+                
+                # 生成文件名（避免重复）
+                filename = object_name.split('/')[-1] if '/' in object_name else object_name
+                # 如果发票号不为空，使用发票号作为前缀
+                if invoice.invoice_number:
+                    name, ext = filename.rsplit('.', 1) if '.' in filename else (filename, '')
+                    filename = f"{invoice.invoice_number}_{name}.{ext}" if ext else f"{invoice.invoice_number}_{name}"
+                
+                # 添加到ZIP文件
+                zip_file.writestr(filename, file_content)
+                
+            except Exception as e:
+                print(f"处理发票文件时出错 {invoice.id}: {e}")
+                continue
+    
+    zip_buffer.seek(0)
+    
+    # 生成下载文件名
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    download_filename = f"{invoice_set.name}_{timestamp}.zip"
+    
+    # 对文件名进行URL编码以支持中文
+    encoded_filename = quote(download_filename.encode('utf-8'))
+    
+    # 返回ZIP文件流
+    return StreamingResponse(
+        BytesIO(zip_buffer.read()),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{encoded_filename}"
+        }
+    )
 
 
 # 发票上传API
